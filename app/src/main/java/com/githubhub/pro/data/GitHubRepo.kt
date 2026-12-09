@@ -18,6 +18,10 @@ import java.io.*
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
+data class UploadResult(val sha: String?, val added: Int, val updated: Int, val unchanged: Int, val skipped: Int) {
+    val summary get() = "$added new, $updated updated, $unchanged unchanged" + if (skipped > 0) ", $skipped skipped (already exist)" else ""
+}
+
 class ApiException(val code: Int, message: String) : IOException(message)
 
 val HubJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
@@ -128,17 +132,34 @@ class GitHubRepo(private val ctx: Context, private val tokens: TokenStore) {
     suspend fun compare(o: String, r: String, base: String, head: String) = withContext(Dispatchers.IO) { ok(api.compare(o, r, "$base...$head"), "compare") }
 
     // ---- git data upload
-    inner class Committer(val o: String, val r: String, val branch: String) {
+    inner class Committer(val o: String, val r: String, val branch: String, val overwrite: Boolean = true) {
         private val entries = ArrayList<com.githubhub.pro.data.remote.TreeEntry>()
+        private var existing: Map<String, String> = emptyMap()
+        var added = 0; var updated = 0; var unchanged = 0; var skipped = 0
         val count get() = entries.size
+        /** Loads path -> blob sha of the branch so existing files can be replaced (or skipped if identical). */
+        suspend fun loadExisting() = withContext(Dispatchers.IO) {
+            existing = runCatching {
+                val t = api.getTree(o, r, branch)
+                val b = t.body()
+                if (t.isSuccessful && b != null && !b.truncated) b.tree.filter { it.type == "blob" }.associate { it.path to it.sha } else emptyMap()
+            }.getOrDefault(emptyMap())
+        }
+        fun result(sha: String?) = UploadResult(sha, added, updated, unchanged, skipped)
         suspend fun addFile(path: String, bytes: ByteArray) {
+            val old = existing[path]
+            if (old != null) {
+                if (!overwrite) { skipped++; return }
+                if (old == GitHash.blobSha(bytes)) { unchanged++; return }
+                updated++
+            } else added++
             val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
             val sha = retry { ok(api.blob(o, r, BlobReq(b64)), "create blob").sha }
             entries += com.githubhub.pro.data.remote.TreeEntry(path, "100644", "blob", sha)
         }
         /** Creates tree(s) on top of the current branch tree (existing files are kept), commits, moves the branch ref. */
-        suspend fun commit(message: String): String = withContext(Dispatchers.IO) {
-            require(entries.isNotEmpty()) { "No files to commit" }
+        suspend fun commit(message: String): String? = withContext(Dispatchers.IO) {
+            if (entries.isEmpty()) return@withContext null
             var parent = currentHead(o, r, branch)
             var base = retry { ok(api.getGitCommit(o, r, parent), "parent commit").tree?.sha }
             for (chunk in entries.chunked(300)) base = retry { ok(api.tree(o, r, TreeReq(base, chunk)), "create tree").sha }
@@ -182,8 +203,9 @@ class GitHubRepo(private val ctx: Context, private val tokens: TokenStore) {
     }
 
     suspend fun uploadZip(ctx: Context, uri: android.net.Uri, o: String, r: String, branch: String, targetDir: String, msg: String,
-                          selected: Set<String>, onProgress: (Int, Int, String) -> Unit): String = withContext(Dispatchers.IO) {
-        val committer = Committer(o, r, branch)
+                          selected: Set<String>, overwrite: Boolean, onProgress: (Int, Int, String) -> Unit): UploadResult = withContext(Dispatchers.IO) {
+        val committer = Committer(o, r, branch, overwrite)
+        committer.loadExisting()
         val total = selected.size; var done = 0
         val prefix = targetDir.trim('/').let { if (it.isEmpty()) "" else "$it/" }
         ctx.contentResolver.openInputStream(uri)!!.buffered().use { ins ->
@@ -202,7 +224,8 @@ class GitHubRepo(private val ctx: Context, private val tokens: TokenStore) {
                 }
             }
         }
-        committer.commit(msg)
+        val sha = committer.commit(msg)
+        committer.result(sha)
     }
 
     // ---- actions

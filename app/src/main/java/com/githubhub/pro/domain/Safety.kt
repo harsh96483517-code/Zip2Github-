@@ -12,3 +12,12 @@ object ZipSafety {
     }
     fun isMacJunk(path: String) = path.startsWith("__MACOSX/") || path.endsWith(".DS_Store")
 }
+
+object GitHash {
+    /** Git blob object id: sha1("blob <size>\u0000" + content). Same id on GitHub means the file is unchanged. */
+    fun blobSha(bytes: ByteArray): String {
+        val md = java.security.MessageDigest.getInstance("SHA-1")
+        md.update("blob ${bytes.size}\u0000".toByteArray()); md.update(bytes)
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}

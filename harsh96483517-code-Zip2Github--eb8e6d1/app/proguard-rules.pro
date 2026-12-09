@@ -1,4 +1,0 @@
--keepclassmembers class **$$serializer { *; }
--keep,includedescriptorclasses class com.githubhub.pro.data.remote.**$$serializer { *; }
--keepattributes *Annotation*, InnerClasses, Signature
--dontwarn org.slf4j.**

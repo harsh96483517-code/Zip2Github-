@@ -5,7 +5,7 @@ Android (Kotlin, Compose Material 3, MVVM) GitHub + build studio: PAT accounts (
 ## Build the APK
 1. Create a GitHub repo, upload this folder's contents (keep `.github/workflows/build.yml`).
 2. Actions > "Build GitHub Hub Pro" > Run workflow. The debug APK is the `GitHubHubPro-debug-apk` artifact.
-3. Release signing: add secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (see `app/build.gradle.kts`).
+3. Release APK: Actions > "Build Release APK" > Run workflow. Without secrets a one-time key is generated (private repos also get it as an artifact: keep it). For stable updates add secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
 ## Token permissions
 Classic: `repo`, `workflow` (`delete_repo` to delete repos). Fine-grained: Contents RW, Actions RW, Metadata R, Administration RW.

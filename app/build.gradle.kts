@@ -16,8 +16,8 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Signing: provide via GitHub Secrets / local keystore.properties. Never hardcode credentials.
             val ks = System.getenv("KEYSTORE_PATH")

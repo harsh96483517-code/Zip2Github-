@@ -181,7 +181,7 @@ import com.githubhub.pro.domain.Diff
 
 @Composable fun UploadScreen(vm: MainVm, mode: Int, setMode: (Int) -> Unit) {
     val ctx = LocalContext.current
-    var dir by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("Upload via GitHub Hub Pro") }
+    var dir by remember { mutableStateOf("") }; var msg by remember { mutableStateOf("Upload via GitHub Hub Pro") }; var overwrite by remember { mutableStateOf(true) }
     val zipPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { vm.pickZip(it) } }
     val folderPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> u?.let { vm.pickFolder(it) } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,7 +192,8 @@ import com.githubhub.pro.domain.Diff
             if (vm.sel != null) Picker("Branch", vm.branch, vm.branches.map { it.name }, { vm.setBranch(it) })
             OutlinedTextField(dir, { dir = it }, label = { Text("Target directory (empty = root)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(msg, { msg = it }, label = { Text("Commit message") }, modifier = Modifier.fillMaxWidth())
-            Text("Existing files are preserved. Nothing is deleted. Same-path files are overwritten.", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) { Switch(overwrite, { overwrite = it }); Spacer(Modifier.width(8.dp)); Text(if (overwrite) "Replace files that already exist in the repo" else "Skip files that already exist") }
+            Text("Changed files are replaced by the new version, identical files are skipped, new files are added. Files not in your upload are never deleted.", style = MaterialTheme.typography.bodySmall)
         }
         if (mode == 0) {
             item { Button({ zipPick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) { Text(if (vm.zipUri == null) "Select ZIP" else "Change ZIP") } }
@@ -211,14 +212,14 @@ import com.githubhub.pro.domain.Diff
                         Mono(f.path + (if (!f.safe) "  [blocked: unsafe path]" else ""), Modifier.weight(1f)); Text(fmtSize(f.size), style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                item { Button({ vm.uploadZip(dir, msg) }, enabled = vm.sel != null && vm.zipSelected.isNotEmpty() && !vm.busy, modifier = Modifier.fillMaxWidth()) { Text("Upload ${vm.zipSelected.size} files") } }
+                item { Button({ vm.uploadZip(dir, msg, overwrite) }, enabled = vm.sel != null && vm.zipSelected.isNotEmpty() && !vm.busy, modifier = Modifier.fillMaxWidth()) { Text("Upload ${vm.zipSelected.size} files") } }
             }
         } else {
             item { Button({ folderPick.launch(null) }) { Text(if (vm.folderFiles.isEmpty()) "Select folder" else "Change folder") } }
             if (vm.folderFiles.isNotEmpty()) {
                 item { Text("${vm.folderFiles.size} files, selected ${vm.folderSelected.size}"); Row { TextButton({ vm.folderSelected.clear(); vm.folderSelected.addAll(vm.folderFiles.map { it.first }) }) { Text("All") }; TextButton({ vm.folderSelected.clear() }) { Text("None") } } }
                 items(vm.folderFiles.take(1500)) { (p, _) -> Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(p in vm.folderSelected, { c -> if (c) vm.folderSelected.add(p) else vm.folderSelected.remove(p) }); Mono(p) } }
-                item { Button({ vm.uploadFolder(dir, msg) }, enabled = vm.sel != null && vm.folderSelected.isNotEmpty() && !vm.busy, modifier = Modifier.fillMaxWidth()) { Text("Upload ${vm.folderSelected.size} files") } }
+                item { Button({ vm.uploadFolder(dir, msg, overwrite) }, enabled = vm.sel != null && vm.folderSelected.isNotEmpty() && !vm.busy, modifier = Modifier.fillMaxWidth()) { Text("Upload ${vm.folderSelected.size} files") } }
             }
         }
     }

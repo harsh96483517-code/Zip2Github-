@@ -26,6 +26,10 @@ class DomainTest {
         assertEquals("java-version: '17'", FixEngine.bumpJavaVersion("java-version: '11'", 17))
         assertNull(FixEngine.bumpJavaVersion("java-version: '21'", 17))
     }
+    @Test fun blobShaMatchesGit() {
+        assertEquals("ce013625030ba8dba906f756967f9e9ca394464a", GitHash.blobSha("hello\n".toByteArray()))
+        assertEquals("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", GitHash.blobSha(ByteArray(0)))
+    }
     @Test fun diffMarksChangedLines() {
         val d = Diff.lines("a\nb\nc", "a\nB\nc")
         assertTrue(d.contains(DiffLine('-', "b"))); assertTrue(d.contains(DiffLine('+', "B")))

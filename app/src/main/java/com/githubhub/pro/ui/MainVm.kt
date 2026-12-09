@@ -177,20 +177,22 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
     private suspend fun recordUpload(msg: String, sha: String, count: Int) =
         dao.addUpload(UploadEntity(account = active ?: "", repo = sel!!.fullName, branch = branch, commitSha = sha, fileCount = count, message = msg, at = System.currentTimeMillis()))
-    fun uploadZip(targetDir: String, msg: String) = op {
+    fun uploadZip(targetDir: String, msg: String, overwrite: Boolean = true) = op {
         val r = sel ?: throw IllegalStateException("Select a repository first"); val uri = zipUri ?: throw IllegalStateException("Pick a ZIP first")
-        val sha = repo.uploadZip(ctx, uri, r.owner.login, r.name, branch, targetDir, msg, zipSelected.toSet()) { d, t, p -> progress = "Uploading $d/$t  $p" }
-        progress = null; recordUpload(msg, sha, zipSelected.size); say("Committed ${sha.take(7)}")
+        val res = repo.uploadZip(ctx, uri, r.owner.login, r.name, branch, targetDir, msg, zipSelected.toSet(), overwrite) { d, t, p -> progress = "Uploading $d/$t  $p" }
+        progress = null
+        if (res.sha == null) say("Nothing to commit: ${res.summary}") else { recordUpload(msg, res.sha, res.added + res.updated); say("Committed ${res.sha.take(7)}: ${res.summary}") }
     }
-    fun uploadFolder(targetDir: String, msg: String) = op {
+    fun uploadFolder(targetDir: String, msg: String, overwrite: Boolean = true) = op {
         val r = sel ?: throw IllegalStateException("Select a repository first")
-        val c = repo.Committer(r.owner.login, r.name, branch); val prefix = targetDir.trim('/').let { if (it.isEmpty()) "" else "$it/" }
+        val c = repo.Committer(r.owner.login, r.name, branch, overwrite); c.loadExisting(); val prefix = targetDir.trim('/').let { if (it.isEmpty()) "" else "$it/" }
         val chosen = folderFiles.filter { it.first in folderSelected }; var d = 0
         for ((p, u) in chosen) {
             val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() } }
             c.addFile(prefix + p, bytes); d++; progress = "Uploading $d/${chosen.size}  $p"
         }
-        val sha = c.commit(msg); progress = null; recordUpload(msg, sha, chosen.size); say("Committed ${sha.take(7)}")
+        val res = c.result(c.commit(msg)); progress = null
+        if (res.sha == null) say("Nothing to commit: ${res.summary}") else { recordUpload(msg, res.sha, res.added + res.updated); say("Committed ${res.sha.take(7)}: ${res.summary}") }
     }
 
     // ---- builds
